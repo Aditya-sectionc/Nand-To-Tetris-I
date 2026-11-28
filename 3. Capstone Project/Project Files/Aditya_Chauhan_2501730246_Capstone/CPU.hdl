@@ -1,0 +1,59 @@
+// This file is part of www.nand2tetris.org
+// and the book "The Elements of Computing Systems"
+// by Nisan and Schocken, MIT Press.
+// File name: projects/05/CPU.hdl
+
+/**
+ * The Hack CPU (Central Processing unit), consisting of an ALU,
+ * two registers named A and D, and a program counter named PC.
+ */
+
+CHIP CPU {
+
+    IN  inM[16],         // M value input  (M = contents of RAM[A])
+        instruction[16], // Instruction for execution
+        reset;           // Signals whether to re-start the current
+                         // program (reset==1) or continue executing
+                         // the current program (reset==0).
+
+    OUT outM[16],        // M value output
+        writeM,          // Write to M? 
+        addressM[15],    // Address in data memory (of M)
+        pc[15];          // address of next instruction
+
+    PARTS:
+    Not(in=instruction[15], out=isAInst);
+    And(a=instruction[15], b=instruction[5], out=destA);
+    Mux16(a=instruction, b=outAlu, sel=destA, out=muxInA);
+
+    Or(a=isAInst, b=destA, out=loadRegA);
+    ARegister(in=muxInA, load=loadRegA, out=outRegA, out[0..14]=addressM);
+
+    And(a=instruction[15], b=instruction[12], out=useMem);
+    Mux16(a=outRegA, b=inM, sel=useMem, out=aluIn2);
+
+    And(a=instruction[15], b=instruction[4], out=destD);
+    DRegister(in=outAlu, load=destD, out=outRegD);
+
+    ALU(x=outRegD, y=aluIn2,
+        zx=instruction[11], nx=instruction[10],
+        zy=instruction[9],  ny=instruction[8],
+        f=instruction[7],   no=instruction[6],
+        out=outAlu, out=outM, zr=flagZr, ng=flagNg);
+
+    And(a=instruction[15], b=instruction[3], out=writeM);
+
+    Or(a=flagZr, b=flagNg, out=zrOrNgFlag);
+    Not(in=zrOrNgFlag, out=flagPos);
+
+    And(a=instruction[2], b=flagNg, out=condLt);
+    And(a=instruction[1], b=flagZr, out=condEq);
+    And(a=instruction[0], b=flagPos, out=condGt);
+
+    Or(a=condLt, b=condEq, out=condLe);
+    Or(a=condLe, b=condGt, out=jumpTrue);
+    And(a=instruction[15], b=jumpTrue, out=pcWrite);
+    Not(in=pcWrite, out=pcStep);
+
+    PC(in=outRegA, load=pcWrite, inc=pcStep, reset=reset, out[0..14]=pc);
+}
